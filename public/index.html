@@ -201,6 +201,18 @@ td input.est{background:var(--warn-soft)}
 .viewer{position:relative;height:340px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:linear-gradient(var(--surface-2),var(--surface))}
 .viewer canvas{display:block;width:100%!important;height:100%!important}
 .viewer .vmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--muted);font-size:14px}
+.viewer .vtools{position:absolute;right:10px;top:10px;display:flex;gap:6px;z-index:2}
+.viewer .vtools [hidden]{display:none}
+.viewer .vtools .btn{padding:7px 11px;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.viewer .xpl{position:absolute;left:10px;top:10px;z-index:3;width:min(270px,calc(100% - 20px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.16);padding:12px;font-size:13px;display:flex;flex-direction:column;gap:9px}
+.viewer .xpl .xh{display:flex;align-items:center;justify-content:space-between}.viewer .xpl .xh b{font-size:14.5px}
+.viewer .xpl .xx{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px}
+.viewer .xpl p{margin:0;color:var(--muted);line-height:1.35;font-size:12.5px}
+.viewer .xpl .xr{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:8px}
+.viewer .xpl select{font:inherit;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);color:inherit;grid-column:2/4}
+.viewer .xpl input[type=range]{width:100%;accent-color:var(--accent)}.viewer .xpl output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.viewer .xpl .xb{display:grid;grid-template-columns:1fr 1fr;gap:8px}.viewer .xpl .xb .btn{justify-content:center}
+.viewer.xon canvas{cursor:ns-resize}
 .viewer .legend{position:absolute;left:10px;bottom:8px;display:flex;gap:10px;font-size:12px;color:var(--muted);background:var(--surface);padding:4px 8px;border-radius:4px;border:1px solid var(--line-2)}
 .progress{height:6px;border-radius:3px;background:var(--line-2);overflow:hidden}
 .progress i{display:block;height:100%;background:var(--accent);transition:width .3s}
@@ -1074,21 +1086,62 @@ function mountViewer(job){
       const THREE=window.THREE;const r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
       const sc=new THREE.Scene();sc.add(new THREE.HemisphereLight(0xffffff,0x667788,0.9));const dl1=new THREE.DirectionalLight(0xffffff,0.7);dl1.position.set(1,1.4,1.2);sc.add(dl1);
       const grp=new THREE.Group();const col={pl:cssVar('--c-pl'),rd:cssVar('--c-rd'),bo:cssVar('--c-bo'),nf:cssVar('--bad')};
-      let mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];
+      let mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];const parts=[];
       for(const b of cad.bodies){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(b.pos,3));if(b.idx)g.setIndex(new THREE.BufferAttribute(b.idx,1));g.computeVertexNormals();
-        const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:new THREE.Color((fm[b.pid]&&fm[b.pid].sev==='bad')?col.nf:(col[b.cat]||'#999')),metalness:0.25,roughness:0.55}));grp.add(m);
+        const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:new THREE.Color((fm[b.pid]&&fm[b.pid].sev==='bad')?col.nf:(col[b.cat]||'#999')),metalness:0.25,roughness:0.55}));grp.add(m);parts.push({m,b});
         for(let a=0;a<3;a++){mn[a]=Math.min(mn[a],b.min[a]);mx[a]=Math.max(mx[a],b.max[a])}}
       const ctr=[0,1,2].map(a=>(mn[a]+mx[a])/2),R=Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])/2||100;
       grp.position.set(-ctr[0],-ctr[1],-ctr[2]);sc.add(grp);
       const cam=new THREE.PerspectiveCamera(35,1,R/100,R*20);cam.position.set(R*1.9,R*1.5,R*2.2);cam.lookAt(0,0,0);
       const ctl=window.THREE.OrbitControls?new THREE.OrbitControls(cam,r.domElement):null;if(ctl){ctl.enableDamping=true}
-      Object.assign(V,{renderer:r,scene:sc,cam,ctl,jobId:job.id,sig});
+      if(V.jobId!==job.id)V.ex={open:false,dir:'mould',amt:0};
+      parts.forEach(p=>{p.c=[0,1,2].map(a=>(p.b.min[a]+p.b.max[a])/2-ctr[a])});
+      Object.assign(V,{renderer:r,scene:sc,cam,ctl,jobId:job.id,sig,camF:1,parts,R,ax:mouldAxis(cad.bodies)});
+      xplHook(r.domElement);xplApply();
       cancelAnimationFrame(V.raf);const loop=()=>{V.raf=requestAnimationFrame(loop);if(!V.renderer.domElement.isConnected)return;if(V.ctl)V.ctl.update();V.renderer.render(V.scene,V.cam)};loop();
     }catch(e){V.renderer=null;box.querySelector('.vmsg').textContent='3D view is not available in this browser. The part list below still works.';return}
   }
   const msg=box.querySelector('.vmsg');if(msg)msg.remove();
   box.prepend(V.renderer.domElement);const w=box.clientWidth,h=box.clientHeight;V.renderer.setSize(w,h,false);V.cam.aspect=w/h;V.cam.updateProjectionMatrix();
+  xplUI(box);
 }
+
+/* ---------- explode view: spread plates and parts apart ---------- */
+V.ex={open:false,dir:'mould',amt:0};
+const XDIRS=[['mould','Mould opening'],['centre','From centre'],['x','Along X'],['y','Along Y'],['z','Along Z']];
+/* the mould opens along the axis most plates are thinnest in */
+function mouldAxis(bodies){const n=[0,0,0];for(const b of bodies){if(b.cat!=='pl')continue;const d=[0,1,2].map(a=>b.max[a]-b.min[a]);n[d.indexOf(Math.min(...d))]++}
+  const best=n.indexOf(Math.max(...n));return n[best]?best:2}
+function xplApply(){if(!V.parts)return;const k=V.ex.amt/100*1.5,d=V.ex.dir,ax=d==='mould'?V.ax:{x:0,y:1,z:2}[d];
+  for(const p of V.parts){const c=p.c;if(d==='centre')p.m.position.set(c[0]*k,c[1]*k,c[2]*k);else{const o=[0,0,0];o[ax]=c[ax]*k;p.m.position.set(o[0],o[1],o[2])}}
+  /* pull the camera back as the parts spread, so the whole mould stays in view */
+  const f=1+k*0.55,c=V.cam,t=V.ctl?V.ctl.target:new window.THREE.Vector3();if(c&&V.camF&&f!==V.camF){c.position.sub(t).multiplyScalar(f/V.camF).add(t)}V.camF=f}
+function xplSet(v){V.ex.amt=Math.max(0,Math.min(100,Math.round(v)));xplApply();const box=$('#viewer');if(!box)return;
+  const r=box.querySelector('.xpl input[type=range]'),o=box.querySelector('.xpl output');if(r)r.value=V.ex.amt;if(o)o.textContent=V.ex.amt+'%';
+  const c=box.querySelector('[data-x=collapse2]');if(c)c.hidden=!V.ex.amt}
+function xplMode(on){V.ex.open=on;const c=V.ctl,T=window.THREE;
+  if(c){c.mouseButtons=on?{LEFT:-1,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE}:{LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.PAN};c.enableZoom=!on}
+  const box=$('#viewer');if(box)xplUI(box)}
+function xplHook(el){let y0=null,a0=0;
+  el.addEventListener('pointerdown',e=>{if(!V.ex.open||e.button!==0)return;y0=e.clientY;a0=V.ex.amt;try{el.setPointerCapture(e.pointerId)}catch(_){}});
+  el.addEventListener('pointermove',e=>{if(y0==null)return;xplSet(a0+(y0-e.clientY)*0.4)});
+  const up=()=>{y0=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  el.addEventListener('wheel',e=>{if(!V.ex.open)return;e.preventDefault();xplSet(V.ex.amt+(e.deltaY<0?4:-4))},{passive:false})}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&V.ex.open&&$('#viewer')){xplMode(false)}});
+function xplUI(box){box.querySelectorAll('.xpl,.vtools').forEach(x=>x.remove());box.classList.toggle('xon',V.ex.open);
+  const w=document.createElement('div');
+  if(V.ex.open){w.className='xpl';w.innerHTML=`<div class="xh"><b>Explode view</b><button type="button" class="xx" data-x="done" aria-label="Close">×</button></div>
+    <p>Drag up or down with the left button, or scroll the wheel, to spread the parts apart. Right-drag still rotates. Esc to finish.</p>
+    <label class="xr"><span>Direction</span><select data-x="dir">${XDIRS.map(([k,l])=>`<option value="${k}"${k===V.ex.dir?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="xr"><span>Amount</span><input type="range" min="0" max="100" step="1" value="${V.ex.amt}" data-x="amt"><output>${V.ex.amt}%</output></label>
+    <div class="xb"><button type="button" class="btn" data-x="collapse">Collapse</button><button type="button" class="btn primary" data-x="done">Done</button></div>`}
+  else{w.className='vtools';w.innerHTML=`<button type="button" class="btn" data-x="collapse2"${V.ex.amt?'':' hidden'}>Collapse</button><button type="button" class="btn" data-x="open" title="Spread the plates and parts apart">Explode</button>`}
+  w.addEventListener('click',e=>{const t=e.target.closest('[data-x]');if(!t||t.tagName==='SELECT'||t.tagName==='INPUT')return;e.stopPropagation();const x=t.dataset.x;
+    if(x==='open')xplMode(true);else if(x==='done')xplMode(false);else if(x==='collapse'||x==='collapse2')xplSet(0)});
+  w.addEventListener('input',e=>{e.stopPropagation();if(e.target.dataset.x==='amt')xplSet(+e.target.value)});
+  w.addEventListener('change',e=>{e.stopPropagation();if(e.target.dataset.x==='dir'){V.ex.dir=e.target.value;xplApply()}});
+  w.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});
+  box.appendChild(w)}
 
 /* ---------- permissions by desk ---------- */
 function canEdit(step,job){
