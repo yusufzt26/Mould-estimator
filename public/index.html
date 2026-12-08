@@ -294,27 +294,27 @@ td.xsel{background:var(--sales-soft)!important;box-shadow:inset 0 0 0 1px var(--
 input.xsel,select.xsel,textarea.xsel{background:var(--sales-soft)!important;box-shadow:inset 0 0 0 1px var(--sales)}
 .xlhint{border-bottom:1px dotted var(--muted);cursor:help}
 /* break-up sheet laid out like the Zoom Technologies Excel sheet: white paper, Courier, khaki bands, compact rows so it fits one screen */
-.bu .pb{background:#fff;color:#111;color-scheme:light;--ink:#111;--muted:#555;--line:#444;--line-2:#555;--surface:#fff;--surface-2:#f3f3f3;--band:#d9d0a8;--band-ink:#111;--band-line:#444;--sales:#1f5fa8;--sales-soft:#dce9f8;--bad:#d00000;--bad-soft:#fff;--warn-soft:#fcefd9;--accent:#c8641f;gap:6px!important;padding:6px 8px}
+.bu .pb{gap:6px!important;padding:6px 8px}
 .bu .but,.bu .buh{font:12.5px/1.15 "Courier New",Courier,monospace;border-collapse:collapse}
-.bu .but td,.bu .but th,.bu .buh td,.bu .buh th{border:1px solid #444;padding:0 3px;height:21px}
-.bu .buh th{background:#fff;color:#111;font-weight:400;text-align:left;padding:0 6px}
-.bu td input,.bu td select{padding:1px 3px;font:12.5px/1.15 "Courier New",Courier,monospace;border-radius:0;height:19px;color:#111}
+.bu .but td,.bu .but th,.bu .buh td,.bu .buh th{border:1px solid var(--line);padding:0 3px;height:21px}
+.bu .buh th{background:transparent;color:var(--ink);font-weight:400;text-align:left;padding:0 6px}
+.bu td input,.bu td select{padding:1px 3px;font:12.5px/1.15 "Courier New",Courier,monospace;border-radius:0;height:19px;color:var(--ink)}
 .bu td input.n{font-family:"Courier New",Courier,monospace;font-size:12.5px}
 .bu .but .tv{font-family:"Courier New",Courier,monospace;padding:1px 2px}
-.bu .but tr.band td,.bu .but tr.band th{font:700 12px/1.15 "Courier New",Courier,monospace;letter-spacing:0;padding:2px 4px;border-color:#444}
+.bu .but tr.band td,.bu .but tr.band th{font:700 12px/1.15 "Courier New",Courier,monospace;letter-spacing:0;padding:2px 4px;border-color:var(--band-line)}
 .bu .but tr.band td.c{font:700 12.5px "Courier New",Courier,monospace}
 .bu .but tr.strong td{font-size:12.5px}
-.bu .but tr.finalrow td{background:#fff;color:#d00000;font-size:13px}
+.bu .but tr.finalrow td{background:transparent;color:var(--bad);font-size:13px}
 .bu .but .btn{padding:0 8px;font-size:11.5px;min-height:0;height:18px;line-height:16px}
 .bu .but .del{padding:0;width:18px;height:18px;font-size:14px;line-height:1}
 .bu small.bnote{display:none}
 .bu .g-bu{grid-template-columns:minmax(0,1.7fr) minmax(430px,1fr);gap:0}
 .bu .g-bu>div:first-child .but{min-width:860px;width:100%}
-.bu .g-bu>div:last-child{border-left:8px solid #7d7d7d;max-width:none}
+.bu .g-bu>div:last-child{border-left:8px solid var(--line);max-width:none}
 .bu .but td.w-name{min-width:130px}.bu .but td.w-mat{min-width:128px;width:132px}.bu .but td.w-d{width:52px;min-width:52px}.bu .but td.w-q{width:42px;min-width:42px}.bu .but td.w-m{min-width:78px}
 .bu .g-bu>div:last-child .but td.w-d{width:64px;min-width:64px}.bu .g-bu>div:last-child .but td.w-q{width:56px;min-width:56px}.bu .but td.w-u{width:34px;min-width:34px}
-.bu .bufoot{border:1px solid #444;border-radius:0;font:12.5px/1.4 "Courier New",Courier,monospace}.bu .bufoot>div{padding:4px 8px;border-color:#444}.bu .bufoot>div:first-child{color:#1f3a7a;font-weight:700}
-.bu .bunote{white-space:normal;font-size:11.5px;color:#555}.bu .bunote summary{cursor:pointer}.bu .bunote details{display:inline}.bu .bunote details[open]{display:block}.bu .but tr.band td{vertical-align:middle}.bu .but .buadd{float:left;height:16px;line-height:14px;background:#fff;text-transform:none;font-weight:600}
+.bu .bufoot{border:1px solid var(--line);border-radius:0;font:12.5px/1.4 "Courier New",Courier,monospace}.bu .bufoot>div{padding:4px 8px;border-color:var(--line)}.bu .bufoot>div:first-child{color:var(--sales);font-weight:700}
+.bu .bunote{white-space:normal;font-size:11.5px;color:var(--muted)}.bu .bunote summary{cursor:pointer}.bu .bunote details{display:inline}.bu .bunote details[open]{display:block}.bu .but tr.band td{vertical-align:middle}.bu .but .buadd{float:left;height:16px;line-height:14px;background:var(--surface);text-transform:none;font-weight:600}
 .bu .busave{padding-top:0}
 .g-qp{display:grid;grid-template-columns:minmax(300px,28%) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:1100px){.g-qp{grid-template-columns:minmax(0,1fr)}}
 .qcls .classes{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.qcls .mclass{flex-direction:column;gap:4px;padding:7px 4px;text-align:center}.qcls .mclass{overflow:hidden;box-sizing:border-box}.qcls .mclass span{align-items:center;width:100%}.qcls .mclass strong{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.qcls .mclass em{font-size:11px}.qcls .form{grid-template-columns:1fr 1fr!important}.qcls .ph .muted{display:none}
