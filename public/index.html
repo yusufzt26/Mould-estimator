@@ -1411,7 +1411,7 @@ function renderQuoteForm(job,ed){
   const rf=(r,k)=>inp(`q_${k}_${r.id}`,`job:sales.q.rows.${r.id}.${k}`,r[k],ed,'',`placeholder="${esc(r.auto[k])}" aria-label="${k}"`);
   const rows=Q.PARTS?Q.priced:Q.scope;
   return `<div class="qform">
-    <div class="form2">${fld('qi_customer','job:customer',job.customer||'','Customer')}${fld('qi_contact','job:contact',job.contact||'','Contact')}${fld('qi_part','job:part',job.part||'','Part / product')}${fld('qi_mouldNo','job:mouldNo',job.mouldNo||'','Mould no.')}</div>
+    <div class="form2">${fld('q_erp','job:sales.erpQt',Q.s.erpQt||'','ERP Qt no.','e.g. QT/25-26/0142')}${fld('qi_customer','job:customer',job.customer||'','Customer')}${fld('qi_contact','job:contact',job.contact||'','Contact')}${fld('qi_part','job:part',job.part||'','Part / product')}${fld('qi_mouldNo','job:mouldNo',job.mouldNo||'','Mould no.')}</div>
     ${Q.PARTS?'':`<div class="field"><div class="qdl"><label for="q_desc">Description on the quotation</label><label for="q_qty">Qty</label>${inp('q_qty','job:sales.q.qty',Q.qty,ed,'','placeholder="1 set"')}</div><textarea id="q_desc" data-b="job:sales.q.desc" rows="3" ${dis(ed)} placeholder="${esc(Q.autoDesc)}">${esc(Q.desc)}</textarea></div>
 `}
     <div class="field"><label for="q_notes">Notes printed under the terms</label><textarea id="q_notes" data-b="job:sales.notes" rows="1" ${dis(ed)} placeholder="Scope, exclusions, special conditions">${esc(Q.notes)}</textarea></div>
@@ -1910,7 +1910,7 @@ function quotePdf(job){
   const Qd=quoteData(job),t=Qd.t,qt=Qd.qt,s=Qd.s,C=Qd.C;const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4'});
   const W=210,mg=15;try{d.addImage(LOGO,'PNG',mg,12,52,13)}catch(e){}
   d.setFont('helvetica','bold');d.setFontSize(18);d.text('QUOTATION',W-mg,18,{align:'right'});d.setFontSize(9.5);d.setFont('helvetica','normal');
-  d.text(`Ref: ${job.no}`,W-mg,24,{align:'right'});d.text(`Date: ${fmtDate(today())}`,W-mg,29,{align:'right'});
+  const erp=String(s.erpQt||'').trim();d.text(`Ref: ${job.no}`,W-mg,erp?23:24,{align:'right'});if(erp)d.text(`ERP Qt No: ${erp}`,W-mg,27,{align:'right'});d.text(`Date: ${fmtDate(today())}`,W-mg,erp?31:29,{align:'right'});
   d.setDrawColor(40);d.line(mg,33,W-mg,33);
   const info=Qd.info;
   /* isometric view of the mould base, 50 × 40 mm beside the enquiry details: from the 3D model when loaded (kept on the job for later), else from the plate list */
