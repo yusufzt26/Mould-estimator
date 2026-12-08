@@ -316,8 +316,13 @@ input.xsel,select.xsel,textarea.xsel{background:var(--sales-soft)!important;box-
 .bu .bufoot{border:1px solid #444;border-radius:0;font:12.5px/1.4 "Courier New",Courier,monospace}.bu .bufoot>div{padding:4px 8px;border-color:#444}.bu .bufoot>div:first-child{color:#1f3a7a;font-weight:700}
 .bu .bunote{white-space:normal;font-size:11.5px;color:#555}.bu .bunote summary{cursor:pointer}.bu .bunote details{display:inline}.bu .bunote details[open]{display:block}.bu .but tr.band td{vertical-align:middle}.bu .but .buadd{float:left;height:16px;line-height:14px;background:#fff;text-transform:none;font-weight:600}
 .bu .busave{padding-top:0}
-.g-qp{display:grid;grid-template-columns:minmax(360px,35%) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:1100px){.g-qp{grid-template-columns:minmax(0,1fr)}}
+.g-qp{display:grid;grid-template-columns:minmax(300px,28%) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:1100px){.g-qp{grid-template-columns:minmax(0,1fr)}}
 .qcls .classes{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.qcls .mclass{flex-direction:column;gap:4px;padding:7px 4px;text-align:center}.qcls .mclass{overflow:hidden;box-sizing:border-box}.qcls .mclass span{align-items:center;width:100%}.qcls .mclass strong{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.qcls .mclass em{font-size:11px}.qcls .form{grid-template-columns:1fr 1fr!important}.qcls .ph .muted{display:none}
+.qleft{gap:10px!important}.qleft .ph{padding:7px 10px}.qleft .ph h3{font-size:15px}.qleft .pb{padding:8px 10px}.qleft .qform{gap:6px}.qleft .form,.qleft .form2{gap:6px 8px!important}
+.qleft .field{gap:2px}.qleft .field label{font-size:10.5px}.qleft .field input,.qleft .field select,.qleft .field textarea{padding:4px 7px;font-size:13.5px}.qleft .field textarea{min-height:0}
+.qleft .sum td{padding:4px 10px;font-size:13.5px}.qleft .sum tr.final td{font-size:14.5px}.qleft .busave{padding:6px 10px!important;gap:5px;font-size:12.5px}.qleft .busave .btn{padding:3px 8px}
+.qcls .classes{gap:4px}.qcls .mclass{padding:4px 2px;gap:2px}.qcls .mclass>b{width:24px;height:24px;font-size:15px}.qcls .mclass em{font-size:10.5px}
+.qleft .ph .muted{display:none}
 .qleft{display:flex;flex-direction:column;gap:14px;min-width:0}.qright{position:sticky;top:70px}.qright .qwrap{padding:12px;background:var(--surface-2)}.qtabs{display:flex;gap:6px;align-items:center;align-self:stretch}.qtabs .qtab{font:inherit;font-size:13px;padding:5px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}.qtabs .qtab.on{background:var(--steel);color:var(--steel-ink);border-color:var(--steel)}.qright .qprev img{width:auto;max-width:100%;max-height:calc(100vh - 200px)}.qright .qprev{padding:0;background:none}
 .qform{display:flex;flex-direction:column;gap:10px}.form2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.qform textarea{width:100%}
 .qrows summary{cursor:pointer;font-weight:600;font-size:13.5px}.qrows table{font-size:13px;margin-top:6px}.qrows td input{padding:3px 4px;font-size:13px}
@@ -1403,7 +1408,7 @@ function renderQuoteForm(job,ed){
   const rows=Q.PARTS?Q.priced:Q.scope;
   return `<div class="qform">
     <div class="form2">${fld('qi_customer','job:customer',job.customer||'','Customer')}${fld('qi_contact','job:contact',job.contact||'','Contact')}${fld('qi_part','job:part',job.part||'','Part / product')}${fld('qi_mouldNo','job:mouldNo',job.mouldNo||'','Mould no.')}</div>
-    ${Q.PARTS?'':`<div class="field"><label for="q_desc">Description on the quotation</label><textarea id="q_desc" data-b="job:sales.q.desc" rows="3" ${dis(ed)} placeholder="${esc(Q.autoDesc)}">${esc(Q.desc)}</textarea></div>
+    ${Q.PARTS?'':`<div class="field"><label for="q_desc">Description on the quotation</label><textarea id="q_desc" data-b="job:sales.q.desc" rows="4" ${dis(ed)} placeholder="${esc(Q.autoDesc)}">${esc(Q.desc)}</textarea></div>
     <div class="form2">${fld('q_qty','job:sales.q.qty',Q.qty,'Qty','1 set')}</div>`}
     <div class="field"><label for="q_notes">Notes printed under the terms</label><textarea id="q_notes" data-b="job:sales.notes" rows="2" ${dis(ed)} placeholder="Scope, exclusions, special conditions">${esc(Q.notes)}</textarea></div>
     <details class="qrows"><summary>${Q.PARTS?'Part lines':'Scope of supply'} wording (${rows.length} lines)</summary><div class="scroll"><table><thead><tr><th>#</th><th>Part</th><th>Size (mm)</th><th>Material</th><th>Treatment</th></tr></thead><tbody>
