@@ -316,7 +316,12 @@ input.xsel,select.xsel,textarea.xsel{background:var(--sales-soft)!important;box-
 .bu .bufoot{border:1px solid #444;border-radius:0;font:12.5px/1.4 "Courier New",Courier,monospace}.bu .bufoot>div{padding:4px 8px;border-color:#444}.bu .bufoot>div:first-child{color:#1f3a7a;font-weight:700}
 .bu .bunote{white-space:normal;font-size:11.5px;color:#555}.bu .bunote summary{cursor:pointer}.bu .bunote details{display:inline}.bu .bunote details[open]{display:block}.bu .but tr.band td{vertical-align:middle}.bu .but .buadd{float:left;height:16px;line-height:14px;background:#fff;text-transform:none;font-weight:600}
 .bu .busave{padding-top:0}
-.qprev{display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--surface-2);padding:12px;border-radius:6px}.qprev img{width:100%;max-width:820px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25)}.qprev iframe{width:100%;height:80vh;border:0;background:#fff}
+.g-qp{display:grid;grid-template-columns:minmax(360px,35%) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:1100px){.g-qp{grid-template-columns:minmax(0,1fr)}}
+.qleft{display:flex;flex-direction:column;gap:14px;min-width:0}.qright{position:sticky;top:70px}.qright .qwrap{max-height:calc(100vh - 140px);overflow:auto;padding:12px;background:var(--surface-2)}.qright .qprev{padding:0;background:none}
+.qform{display:flex;flex-direction:column;gap:10px}.form2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.qform textarea{width:100%}
+.qrows summary{cursor:pointer;font-weight:600;font-size:13.5px}.qrows table{font-size:13px;margin-top:6px}.qrows td input{padding:3px 4px;font-size:13px}
+
+.qprev{display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--surface-2);padding:12px;border-radius:6px}.qprev img{width:100%;max-width:860px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25)}.qprev iframe{width:100%;height:80vh;border:0;background:#fff}
 @media (max-width:1180px){.bu .g-bu{grid-template-columns:minmax(0,1fr)}.bu .g-bu>div:last-child{border-left:0}}
 
 .nmw{display:flex;align-items:center;gap:8px}.nmw input{flex:1;min-width:0}
@@ -1389,6 +1394,22 @@ function renderBreakup(job,o){
     <div class="g-bu"><div class="scroll"><table class="but">${L}</table></div><div class="scroll"><table class="but">${R}</table></div></div>${foot}<div class="busave"><span class="muted">Save this sheet as</span><button class="btn sm" type="button" data-act="buImg${o.profit?'':'Cost'}">Image</button><button class="btn sm" type="button" data-act="buPdf${o.profit?'':'Cost'}">PDF</button><button class="btn sm" type="button" data-act="buXls${o.profit?'':'Cost'}">Excel</button></div></div></section>`;
 }
 
+/* left-hand inputs for the quotation; the PDF beside them redraws as they change */
+function renderQuoteForm(job,ed){
+  const Q=quoteData(job),Qo=(Q.s.q)||{};
+  const fld=(id,b,v,l,ph)=>`<div class="field"><label for="${id}">${l}</label>${inp(id,b,v,ed,'',`placeholder="${esc(ph||'')}"`)}</div>`;
+  const rf=(r,k)=>inp(`q_${k}_${r.id}`,`job:sales.q.rows.${r.id}.${k}`,r[k],ed,'',`placeholder="${esc(r.auto[k])}" aria-label="${k}"`);
+  const rows=Q.PARTS?Q.priced:Q.scope;
+  return `<div class="qform">
+    <div class="form2">${fld('qi_customer','job:customer',job.customer||'','Customer')}${fld('qi_contact','job:contact',job.contact||'','Contact')}${fld('qi_part','job:part',job.part||'','Part / product')}${fld('qi_mouldNo','job:mouldNo',job.mouldNo||'','Mould no.')}</div>
+    ${Q.PARTS?'':`<div class="field"><label for="q_desc">Description on the quotation</label><textarea id="q_desc" data-b="job:sales.q.desc" rows="3" ${dis(ed)} placeholder="${esc(Q.autoDesc)}">${esc(Q.desc)}</textarea></div>
+    <div class="form2">${fld('q_qty','job:sales.q.qty',Q.qty,'Qty','1 set')}</div>`}
+    <div class="field"><label for="q_notes">Notes printed under the terms</label><textarea id="q_notes" data-b="job:sales.notes" rows="2" ${dis(ed)} placeholder="Scope, exclusions, special conditions">${esc(Q.notes)}</textarea></div>
+    <details class="qrows"><summary>${Q.PARTS?'Part lines':'Scope of supply'} wording (${rows.length} lines)</summary><div class="scroll"><table><thead><tr><th>#</th><th>Part</th><th>Size (mm)</th><th>Material</th><th>Treatment</th></tr></thead><tbody>
+      ${rows.map((r,i)=>`<tr><td class="muted">${i+1}</td><td class="w-name">${rf(r,'name')}</td><td>${rf(r,'size')}</td><td>${rf(r,'mat')}</td><td>${rf(r,'trt')}</td></tr>`).join('')}</tbody></table></div></details>
+    ${Object.keys(Qo).length&&ed?'<div><button class="btn sm ghost" type="button" data-act="qReset">Reset quotation wording to automatic</button></div>':''}
+  </div>`;
+}
 function renderStep3(job){
   const sales=S.role==='sales';
   if(!can('price'))return `<div class="banner lock"><b>Margin and quotation price are not shown for your role.</b> Ask an admin if you need them.</div>`;
@@ -1401,11 +1422,12 @@ function renderStep3(job){
   <section class="panel"><div class="ph"><h3>Mould class &amp; margin</h3><span class="muted" style="font-size:13px">Sets the profit &amp; overhead % on the break-up sheet${num(M.com.OH)+num(M.com.CONT)?` (class margin + ${num(M.com.OH)+num(M.com.CONT)}% overhead)`:''}</span></div><div class="pb" style="display:flex;flex-direction:column;gap:12px"><div class="classes" role="radiogroup" aria-label="Mould class">${cls}</div>
     <div class="form"><div class="field"><label for="s_disc">Discount to customer %</label>${nIn('s_disc','job:sales.disc',s.disc,ed)}</div>${f('validity','Validity')}${f('delivery','Delivery')}${f('payment','Payment terms')}</div></div></section>
   ${isParts(job)?(()=>{const pr=partPrices(job,qt);return `<section class="panel"><div class="ph"><h3>Price per part</h3><span class="muted" style="font-size:13px">The quoted price shared out by each part's own cost. Printed on the quotation.</span></div><div class="scroll"><table><thead><tr><th>Part</th><th>Size (mm)</th><th>Material</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody>${pr.map(r=>`<tr><td>${esc(r.p.name)}</td><td class="muted">${esc(psize(r.p))}</td><td>${esc(r.p.cat==='bo'?(r.p.make||'Std'):r.p.mat)}</td><td class="r mono">${num(r.p.qty)}</td><td class="c">${inr(r.unit)}</td><td class="c s">${inr(r.amt)}</td></tr>`).join('')}</tbody></table></div></section>`})():''}
-  <section class="g-q"><div class="panel"><div class="ph"><h3>Price to customer</h3><span class="sp"></span><button class="btn sm dark" type="button" data-act="pdf">Quotation PDF</button></div>
+  <section class="g-qp"><div class="qleft"><div class="panel"><div class="ph"><h3>Price to customer</h3><span class="sp"></span></div>
     <table class="sum"><tbody>${row('Break-up cost (A+B+C+D+E)',qt.b.total)}<tr><td class="l"><span class="po">Profit &amp; overhead ${buIn(Object.assign({},qt.b.poPct,{label:'Profit and overhead percent'}),ed)} %</span></td><td class="c">${inr(qt.profit)}</td></tr>${row('Final mould cost',qt.b.final,'sub')}${qt.disc?row(`Discount ${qt.discPct}%`,-qt.disc):''}${row(`Rounding up to ₹${Number(M.com.ROUND).toLocaleString('en-IN')}`,qt.roundAdj)}
     ${row('Quoted price, ex-GST',qt.net,'final')}${row(`GST ${qt.gstPct}%`,qt.gst)}${row('Total with GST',qt.total,'sub')}</tbody></table><div class="busave" style="padding:8px 12px"><span class="muted">Break-up sheet with profit</span><button class="btn sm" type="button" data-act="buImg">Image</button><button class="btn sm" type="button" data-act="buPdf">PDF</button><button class="btn sm" type="button" data-act="buXls">Excel</button></div></div>
-    <div class="panel"><div class="ph"><h3>Notes on the quotation</h3></div><div class="pb"><div class="field"><label for="s_notes">Printed on the quotation PDF</label><textarea id="s_notes" data-b="job:sales.notes" ${dis(ed)} placeholder="Scope, exclusions, special conditions">${esc(s.notes)}</textarea></div></div></div></section>
-  <section class="panel"><div class="ph"><h3>Quotation</h3><span class="muted" style="font-size:13px">As the customer will see it. Updates as you change the class, discount and terms.</span><span class="sp"></span><button class="btn sm dark" type="button" data-act="pdf">Download quotation PDF</button></div><div class="pb"><div id="qprev" class="qprev"><p class="muted">Drawing the quotation…</p></div></div></section>${renderLearn(job)}`;
+    <div class="panel"><div class="ph"><h3>Quotation details</h3><span class="muted" style="font-size:13px">Typed here, shown in the PDF on the right</span></div><div class="pb">${renderQuoteForm(job,ed)}</div></div></div>
+    <div class="panel qright"><div class="ph"><h3>Quotation PDF</h3><span class="muted" style="font-size:13px">Exactly what the customer gets</span><span class="sp"></span><button class="btn sm dark" type="button" data-act="pdf">Download PDF</button></div>
+    <div class="pb qwrap"><div id="qprev" class="qprev"><p class="muted">Drawing the quotation…</p></div></div></div></section>${renderLearn(job)}`;
 }
 
 function renderRates(){
@@ -1700,6 +1722,7 @@ document.addEventListener('click',e=>{
     case 'delNo':S.confirm=null;break;
     case 'delYes':S.confirm=null;removeJob(j.id);S.view='list';toast('Job deleted');break;
     case 'pdf':return exportPdf(j);
+    case 'qReset':if(j.sales&&j.sales.q){delete j.sales.q;touch(j)}break;
     case 'xlsPurchase':return exportXls(j);
     case 'buXls':return buXls(j,true);
     case 'buXlsCost':return buXls(j,false);
@@ -1860,39 +1883,51 @@ async function exportPdf(job){
   if(!window.jspdf)return toast('PDF library did not load. Check your connection and try again.');
   await save(`Quotation_${safe(job.no)}.pdf`,quotePdf(job).output('blob'));
 }
+/* what the quotation says: worked out from the job, with any wording typed over on the quotation page (job.sales.q) */
+function quoteData(job){
+  const t=jobCost(job),qt=quoteJob(job),s=job.sales||{},Q=s.q||{},R=Q.rows||{},C=jobM(job).company||defaultMaster().company,PARTS=isParts(job);
+  const ov=(id,f,auto)=>{const v=(R[id]||{})[f];return v!=null&&v!==''?v:auto};
+  const info=[['Customer',job.customer||'-'],['Contact',job.contact||'-'],['Part / product',job.part||'-'],['Mould no.',job.mouldNo||'-'],[PARTS?'Parts':catName(job)+' size',PARTS?`${(job.parts||[]).length} part lines`:mouldSize(job)+' mm'],['Your enquiry',fmtDate(job.date)]];
+  const autoDesc=`${catName(job)} ${mouldSize(job)} mm, machined to design, with ${t.n.pl} plates, ${t.n.rd} guide / round elements and ${t.n.bo} standard parts. Assembled and CMM inspected.`;
+  const row=p=>({id:p.id,p,name:ov(p.id,'name',p.name),size:ov(p.id,'size',psize(p)),mat:ov(p.id,'mat',p.cat==='bo'?(p.make||'Std'):p.mat),trt:ov(p.id,'trt',p.cat==='bo'?'':(p.ht&&p.ht!=='None'?p.ht:'')),
+    auto:{name:p.name,size:psize(p),mat:p.cat==='bo'?(p.make||'Std'):p.mat,trt:p.cat==='bo'?'':(p.ht&&p.ht!=='None'?p.ht:'')}});
+  const scope=(job.parts||[]).map(row),priced=PARTS?partPrices(job,qt).map(r=>Object.assign(row(r.p),{unit:r.unit,amt:r.amt})):[];
+  const terms=[['validity','Validity',s.validity||''],['delivery','Delivery',s.delivery||''],['payment','Payment',s.payment||'']];
+  return {t,qt,s,C,PARTS,info,autoDesc,desc:Q.desc||autoDesc,qty:Q.qty||'1 set',scope,priced,terms,fixed:[`${C.dispatch||''}. ${C.exworks||''}.`,`GST No: ${C.gst||''}`],notes:s.notes||''};
+}
 function quotePdf(job){
-  const t=jobCost(job),qt=quoteJob(job),s=job.sales||{},C=jobM(job).company||defaultMaster().company;const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4'});
+  const Qd=quoteData(job),t=Qd.t,qt=Qd.qt,s=Qd.s,C=Qd.C;const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4'});
   const W=210,mg=15;try{d.addImage(LOGO,'PNG',mg,12,52,13)}catch(e){}
   d.setFont('helvetica','bold');d.setFontSize(18);d.text('QUOTATION',W-mg,18,{align:'right'});d.setFontSize(9.5);d.setFont('helvetica','normal');
   d.text(`Ref: ${job.no}`,W-mg,24,{align:'right'});d.text(`Date: ${fmtDate(today())}`,W-mg,29,{align:'right'});
   d.setDrawColor(40);d.line(mg,33,W-mg,33);
-  const PARTS0=isParts(job);const info=[['Customer',job.customer||'-'],['Contact',job.contact||'-'],['Part / product',job.part||'-'],['Mould no.',job.mouldNo||'-'],[PARTS0?'Parts':catName(job)+' size',PARTS0?`${(job.parts||[]).length} part lines`:mouldSize(job)+' mm'],['Your enquiry',fmtDate(job.date)]];
+  const info=Qd.info;
   /* isometric view of the mould base, 50 × 40 mm beside the enquiry details: from the 3D model when loaded (kept on the job for later), else from the plate list */
   const PARTS=isParts(job);let iso=null;if(!PARTS)try{const a=drawAssembly(job,600,480);if(a){iso=a.u;if(a.cad&&job.isoImg!==a.u){job.isoImg=a.u;touch(job)}}}catch(e){}
   if(!PARTS&&!S.cad[job.id]&&job.isoImg)iso=job.isoImg;
   if(iso){try{d.addImage(iso,'JPEG',W-mg-50,36,50,40)}catch(e){}d.setDrawColor(205);d.rect(W-mg-50,36,50,40);d.setFontSize(7.5);d.setTextColor(110);d.text('Isometric view, for reference',W-mg-25,79.5,{align:'center'});d.setTextColor(0)}
   d.autoTable({startY:37,body:info,theme:'plain',styles:{fontSize:9.5,cellPadding:1.2},columnStyles:{0:{fontStyle:'bold',cellWidth:38}},margin:{left:mg,right:iso?mg+54:mg}});
   if(iso&&d.lastAutoTable.finalY<81)d.lastAutoTable.finalY=81;
-  if(PARTS){const pr=partPrices(job,qt),imgs={};for(const r of pr){const k=thumbKey(job,r.p);if(!k)continue;let u=TH.cache.get(k);if(!u&&window.THREE){try{u=drawIso(job,r.p.id,k);TH.cache.set(k,u)}catch(e){}}if(u)imgs[r.p.id]=u}
+  if(PARTS){const pr=Qd.priced,imgs={};for(const r of pr){const k=thumbKey(job,r.p);if(!k)continue;let u=TH.cache.get(k);if(!u&&window.THREE){try{u=drawIso(job,r.p.id,k);TH.cache.set(k,u)}catch(e){}}if(u)imgs[r.p.id]=u}
     const money=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:Number.isInteger(+x)?0:2});
-    const body=pr.map((r,i)=>[i+1,'',r.p.name,psize(r.p),r.p.cat==='bo'?(r.p.make||'Std'):(r.p.mat+(r.p.ht&&r.p.ht!=='None'?', '+r.p.ht:'')),num(r.p.qty),money(Math.round(r.unit*100)/100),money(r.amt)]);
+    const body=pr.map((r,i)=>[i+1,'',r.name,r.size,r.mat+(r.trt?', '+r.trt:''),num(r.p.qty),money(Math.round(r.unit*100)/100),money(r.amt)]);
     d.autoTable({startY:d.lastAutoTable.finalY+4,head:[['#','View','Part','Size (mm)','Material / treatment','Qty','Unit price','Amount (INR)']],body,
       foot:[['','','Price ex-GST','','','','',qt.net.toLocaleString('en-IN')],['','',`GST ${qt.gstPct}%`,'','','','',Math.round(qt.gst).toLocaleString('en-IN')],['','','Total with GST','','','','',Math.round(qt.total).toLocaleString('en-IN')]],
       showFoot:'lastPage',theme:'grid',headStyles:{fillColor:[52,64,76]},footStyles:{fillColor:[251,233,219],textColor:[40,40,40]},styles:{fontSize:8.5,cellPadding:1.4,valign:'middle'},bodyStyles:{minCellHeight:13},
       columnStyles:{0:{cellWidth:8},1:{cellWidth:18},5:{halign:'right',cellWidth:11},6:{halign:'right',cellWidth:22},7:{halign:'right',cellWidth:26}},margin:{left:mg,right:mg},
       didDrawCell:c=>{if(c.section==='body'&&c.column.index===1){const r=pr[c.row.index],u=r&&imgs[r.p.id];if(u){try{d.addImage(u,'PNG',c.cell.x+1.5,c.cell.y+1.2,15,Math.min(11.25,c.cell.height-2.4))}catch(e){}}}}});
   }else{
-  const desc=`${catName(job)} ${mouldSize(job)} mm, machined to design, with ${t.n.pl} plates, ${t.n.rd} guide / round elements and ${t.n.bo} standard parts. Assembled and CMM inspected.`;
-  d.autoTable({startY:d.lastAutoTable.finalY+4,head:[['#','Description','Qty','Amount (INR)']],body:[['1',desc,'1 set',qt.net.toLocaleString('en-IN')]],
+  const desc=Qd.desc;
+  d.autoTable({startY:d.lastAutoTable.finalY+4,head:[['#','Description','Qty','Amount (INR)']],body:[['1',desc,Qd.qty,qt.net.toLocaleString('en-IN')]],
     foot:[['','Price ex-GST','',qt.net.toLocaleString('en-IN')],['',`GST ${qt.gstPct}%`,'',Math.round(qt.gst).toLocaleString('en-IN')],['','Total with GST','',Math.round(qt.total).toLocaleString('en-IN')]],
     theme:'grid',headStyles:{fillColor:[52,64,76]},footStyles:{fillColor:[251,233,219],textColor:[40,40,40]},styles:{fontSize:9.5},columnStyles:{0:{cellWidth:10},2:{cellWidth:20},3:{halign:'right',cellWidth:36}},margin:{left:mg,right:mg}});
-  const parts=(job.parts||[]).map((p,i)=>[i+1,p.name,p.qty,p.cat==='pl'?`${p.L} × ${p.W} × ${p.T}`:p.cat==='rd'?`Ø${p.D} × ${p.L}`:(p.spec||''),p.cat==='bo'?(p.make||'Std'):p.mat,p.cat==='bo'?'':(p.ht&&p.ht!=='None'?p.ht:'')]);
+  const parts=Qd.scope.map((r,i)=>[i+1,r.name,r.p.qty,r.size,r.mat,r.trt]);
   d.setFont('helvetica','bold');d.setFontSize(10.5);d.text('Scope of supply',mg,d.lastAutoTable.finalY+9);
   d.autoTable({startY:d.lastAutoTable.finalY+11,head:[['#','Part','Qty','Size (mm)','Material / make','Treatment']],body:parts,theme:'striped',headStyles:{fillColor:[217,112,42]},styles:{fontSize:8.5,cellPadding:1.4},margin:{left:mg,right:mg}});
   }
   let y=d.lastAutoTable.finalY+8;if(y>240){d.addPage();y=20}
   d.setFont('helvetica','bold');d.setFontSize(10.5);d.text('Terms',mg,y);d.setFont('helvetica','normal');d.setFontSize(9.5);
-  const terms=[`Validity: ${s.validity||'-'}`,`Delivery: ${s.delivery||'-'}`,`Payment: ${s.payment||'-'}`,`${C.dispatch||''}. ${C.exworks||''}.`,`GST No: ${C.gst||''}`];if(s.notes)terms.push(s.notes);
+  const terms=Qd.terms.map(([,l,v])=>`${l}: ${v||'-'}`).concat(Qd.fixed);if(s.notes)terms.push(s.notes);
   d.text(d.splitTextToSize(terms.join('\n'),W-2*mg),mg,y+5);
   d.setFontSize(8.5);d.text(d.splitTextToSize(`${C.name} · ${String(C.address||'').replace(/\n/g,', ')} · ${C.phone||''}`,W-2*mg),mg,287);
   return d;
