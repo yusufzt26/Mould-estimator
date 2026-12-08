@@ -317,7 +317,7 @@ input.xsel,select.xsel,textarea.xsel{background:var(--sales-soft)!important;box-
 .bu .bunote{white-space:normal;font-size:11.5px;color:#555}.bu .bunote summary{cursor:pointer}.bu .bunote details{display:inline}.bu .bunote details[open]{display:block}.bu .but tr.band td{vertical-align:middle}.bu .but .buadd{float:left;height:16px;line-height:14px;background:#fff;text-transform:none;font-weight:600}
 .bu .busave{padding-top:0}
 .g-qp{display:grid;grid-template-columns:minmax(360px,35%) minmax(0,1fr);gap:14px;align-items:start}@media (max-width:1100px){.g-qp{grid-template-columns:minmax(0,1fr)}}
-.qleft{display:flex;flex-direction:column;gap:14px;min-width:0}.qright{position:sticky;top:70px}.qright .qwrap{max-height:calc(100vh - 140px);overflow:auto;padding:12px;background:var(--surface-2)}.qright .qprev{padding:0;background:none}
+.qleft{display:flex;flex-direction:column;gap:14px;min-width:0}.qright{position:sticky;top:70px}.qright .qwrap{padding:12px;background:var(--surface-2)}.qtabs{display:flex;gap:6px;align-items:center;align-self:stretch}.qtabs .qtab{font:inherit;font-size:13px;padding:5px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}.qtabs .qtab.on{background:var(--steel);color:var(--steel-ink);border-color:var(--steel)}.qright .qprev img{width:auto;max-width:100%;max-height:calc(100vh - 200px)}.qright .qprev{padding:0;background:none}
 .qform{display:flex;flex-direction:column;gap:10px}.form2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.qform textarea{width:100%}
 .qrows summary{cursor:pointer;font-weight:600;font-size:13.5px}.qrows table{font-size:13px;margin-top:6px}.qrows td input{padding:3px 4px;font-size:13px}
 
@@ -1538,6 +1538,7 @@ document.addEventListener('change',e=>{
   if(e.target.matches('select,input[type=date]'))onEdit(e);
   else if(e.target.matches('[data-b]'))render();
 });
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qpage]');if(!b)return;QP.page=+b.dataset.qpage;QP.show&&QP.show()});
 document.addEventListener('dragover',e=>{const d=e.target.closest&&e.target.closest('.drop');if(d){e.preventDefault();d.classList.add('over')}});
 document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('.drop');if(d)d.classList.remove('over')});
 document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('.drop');if(!d)return;e.preventDefault();const all=[...e.dataTransfer.files];if(!all.length||!curJob())return;const isB=f=>/\.(xlsx|xlsm|xls|csv|pdf|jpe?g|png|webp)$/i.test(f.name),cadF=all.filter(f=>/\.(stp|step|igs|iges)$/i.test(f.name)),bomF=all.filter(isB);
@@ -1933,10 +1934,12 @@ function quotePdf(job){
   return d;
 }
 /* live preview of the quotation PDF on the Margin & quotation page: pages drawn as pictures (works on phones too), redrawn a moment after a change */
-const QP={sig:null,imgs:null,timer:null,busy:false};
+const QP={sig:null,imgs:null,timer:null,busy:false,page:0};
 function quotePreview(){const host=document.getElementById('qprev'),job=curJob();if(!host||!job)return;
   let sig;try{sig=JSON.stringify([job,jobM(job),S.cad&&S.cad[job.id]?1:0])}catch(e){sig=String(Date.now())}
-  const show=()=>{const h=document.getElementById('qprev');if(h&&QP.imgs)h.innerHTML=QP.imgs.map((u,i)=>`<img src="${u}" alt="Quotation page ${i+1}">`).join('')};
+  const show=()=>{const h=document.getElementById('qprev');if(!h||!QP.imgs)return;const n=QP.imgs.length;if(QP.page>=n)QP.page=n-1;
+    h.innerHTML=(n>1?`<div class="qtabs" role="tablist" aria-label="Quotation pages">${QP.imgs.map((u,i)=>`<button type="button" role="tab" class="qtab${i===QP.page?' on':''}" aria-selected="${i===QP.page}" data-qpage="${i}">Page ${i+1}</button>`).join('')}<span class="muted">of ${n}</span></div>`:'')+`<img src="${QP.imgs[QP.page]}" alt="Quotation page ${QP.page+1} of ${n}">`};
+  QP.show=show;
   if(QP.imgs)show();if(sig===QP.sig)return;
   clearTimeout(QP.timer);QP.timer=setTimeout(async()=>{if(QP.busy){QP.timer=setTimeout(quotePreview,400);return}QP.busy=true;
     try{const j=curJob();if(!j||!window.jspdf)return;const d=quotePdf(j);
