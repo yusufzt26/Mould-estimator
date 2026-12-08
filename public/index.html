@@ -221,6 +221,7 @@ td input.est{background:var(--warn-soft)}
 .simtop{display:flex;gap:10px;align-items:flex-start;font-size:14px}
 .simpct{flex:none;font:700 15px/1 var(--f-mono);padding:8px 9px;border-radius:8px;background:var(--sales-soft)}
 .simcard .kv{grid-template-columns:auto 1fr;font-size:13px}.simcard .kv span:nth-child(even){font-family:inherit}
+.simcard.same{border:2px solid var(--accent)}.simsame{align-self:flex-start;font:700 12px/1 var(--f-display);letter-spacing:.04em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent);padding:5px 9px;border-radius:999px}
 .simwhy{display:flex;flex-wrap:wrap;gap:6px}.simwhy span{font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:14px}
 .kv span:nth-child(odd){color:var(--muted)}
@@ -691,16 +692,20 @@ function simJobs(job,max){const a=simFeat(job);if(!(job.parts||[]).length)return
     if(a.n.pl===b.n.pl&&a.n.rd===b.n.rd)why.push('Same plate and round part count');
     let price=j.erp&&j.erp.v===1?num(j.erp.price):null;if(price==null){try{price=quoteJob(j,jobM(j)).net}catch(e){price=0}}
     const qh=(j.history||[]).filter(h=>h.s==='quoted').pop();
-    out.push({j,b,score,why,price,qAt:qh?qh.at:j.updatedAt})}
-  return out.filter(x=>x.score>=40).sort((x,y)=>y.score-x.score).slice(0,max||3)}
+    /* technically the same: every size, steel volume, part count, steel and category factor within 1% (the name may differ) */
+    const same=t.slice(nm!=null?1:0).every(x=>x[1]<=0.01);
+    out.push({j,b,score,why,price,same,qAt:qh?qh.at:j.updatedAt})}
+  return out.filter(x=>x.same||x.score>=40).sort((x,y)=>(y.same-x.same)||(y.score-x.score)).slice(0,max||3)}
 function simPanel(job){if(!(job.parts||[]).length)return '';const L=simJobs(job,3);
   const quoted=[...S.jobs.values()].filter(j=>j.id!==job.id&&!j.example&&['quoted','won','lost'].includes(j.status)).length;
-  const body=L.length?`<div class="simlist">${L.map(x=>{const j=x.j,s=j.sales||{};return `<div class="simcard"><div class="simtop"><span class="simpct" title="How close this job is to the current one">${x.score}%</span><div style="min-width:0"><b>${esc(j.part)||'<span class="muted">Part not named</span>'}</b><br><span class="muted">${esc(j.customer)||'No customer'} · <span class="mono">${esc(j.no)}</span></span> ${pill(ST(j))}</div></div>
+  const body=L.length?`<div class="simlist">${L.map(x=>{const j=x.j,s=j.sales||{};return `<div class="simcard${x.same?' same':''}">${x.same?'<div class="simsame">Same mould base quoted before</div>':''}<div class="simtop"><span class="simpct" title="How close this job is to the current one">${x.same?'100':x.score}%</span><div style="min-width:0"><b>${esc(j.part)||'<span class="muted">Part not named</span>'}</b><br><span class="muted">${esc(j.customer)||'No customer'} · <span class="mono">${esc(j.no)}</span></span> ${pill(ST(j))}</div></div>
       <div class="kv"><span>Mould size</span><span>${mouldSize(j)} mm</span><span>Parts</span><span>${x.b.n.pl} plates · ${x.b.n.rd} round · ${x.b.n.bo} bought-out</span><span>Price, ex-GST</span><span><b>${inr(x.price)}</b></span><span>Quoted</span><span>${fmtDate(x.qAt)}${s.erpQt?' · ERP '+esc(s.erpQt):''}</span></div>
       <div class="simwhy">${x.why.map(w=>`<span>${esc(w)}</span>`).join('')}</div>
       <div><button class="btn sm" type="button" data-simopen="${esc(j.id)}">Open this estimate →</button></div></div>`}).join('')}</div>`
     :`<p class="muted" style="margin:0;font-size:13.5px">${quoted?'No quoted job is close enough to this one yet (needs a 40% match or better).':'No jobs have been marked quoted yet. Once quotations are sent, the closest ones will show here.'}</p>`;
-  return `<section class="panel" id="similar"><div class="ph"><h3>Similar jobs we quoted before</h3><span class="muted" style="font-size:13px">Suggestion only. Nothing is copied into this estimate.</span></div><div class="pb">${body}</div></section>`}
+  const sm=L.filter(x=>x.same);
+  const ban=sm.length?`<div class="banner warn" style="margin-bottom:12px"><b>Same mould base quoted before:</b> ${sm.map(x=>`${esc(x.j.no)}${x.j.customer?' for '+esc(x.j.customer):''} on ${fmtDate(x.qAt)} at ${inr(x.price)}`).join('; ')}. Sizes, steel and part counts match.</div>`:'';
+  return `<section class="panel" id="similar"><div class="ph"><h3>Similar jobs we quoted before</h3><span class="muted" style="font-size:13px">Suggestion only. Nothing is copied into this estimate.</span></div><div class="pb">${ban}${body}</div></section>`}
 
 /* ---------- parts from a quick standard mould base ---------- */
 function r5(v){return Math.round(v/5)*5}
