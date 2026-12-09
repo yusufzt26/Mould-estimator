@@ -266,6 +266,7 @@ struct Writer<'m> {
     ring_vert: HashMap<u32, usize>,
     ring_dirs: HashMap<u32, (Sense, bool)>,
     seam_hint: Option<(V, V, V)>,
+    split_ring: HashMap<u32, usize>,
     pub skipped_faces: usize,
     pub written_faces: usize,
 }
@@ -295,6 +296,7 @@ impl<'m> Writer<'m> {
             ring_vert: HashMap::new(),
             ring_dirs: HashMap::new(),
             seam_hint: None,
+            split_ring: HashMap::new(),
             skipped_faces: 0,
             written_faces: 0,
         }
@@ -1019,9 +1021,31 @@ impl<'m> Writer<'m> {
         let (best, at) = if wrapping {
             // A band round the axis: keep the seam clear of the holes in it.
             if partial.is_empty() {
-                return None;
+                // Rings only: put the seam through the start of a rebuilt
+                // ring curve, so neither of its halves crosses the seam.
+                let mut start = None;
+                for l in &m.faces[fi].loops {
+                    let Some(&li) = self.loop_ix.get(l) else { continue };
+                    for h in &m.loops[li].half_edges {
+                        let Some(eid) = self.fin_ix.get(h).and_then(|i| m.half_edges[*i].edge) else { continue };
+                        let Some(&ei) = self.edge_ix.get(&eid) else { continue };
+                        if m.edges[ei].start_vertex.is_some() {
+                            continue;
+                        }
+                        let Some(cid) = self.edge_curve_id(ei) else { continue };
+                        let approx = self.curve_ix.get(&cid).is_some_and(|i| {
+                            matches!(m.curves[*i].kind, CurveKind::Intersection { .. } | CurveKind::SurfaceParametric { .. } | CurveKind::Nurbs(_))
+                        });
+                        if approx && start.is_none() {
+                            start = self.curve_start(cid, 0).and_then(angle_of);
+                        }
+                    }
+                }
+                let a = start?;
+                (0.0, a)
+            } else {
+                gap(partial)?
             }
-            gap(partial)?
         } else {
             let g = gap(all)?;
             if g.0 < 0.4 {
@@ -1278,6 +1302,23 @@ impl<'m> Writer<'m> {
             // Built along the curve; the FINs are oriented from their senses.
             let reference = if from_fin { fin0.map_or(Sense::Positive, |f| f.sense) } else { csense };
             self.ring_dirs.insert(id, (reference, descending));
+            // A closed edge on a rebuilt (non-periodic) curve: OCCT trims such
+            // edges unreliably, so it is split in two at a middle point.
+            let approx = basis
+                .and_then(|b| self.curve_ix.get(&b))
+                .is_some_and(|i| matches!(m.curves[*i].kind, CurveKind::Intersection { .. } | CurveKind::SurfaceParametric { .. } | CurveKind::Nurbs(_)));
+            if approx {
+                let pts = basis.and_then(|b| self.spine_points(b, 0)).unwrap_or_default();
+                if pts.len() >= 3 {
+                    let mid = self.place.point(pts[pts.len() / 2]);
+                    let c = self.cpt(mid);
+                    let vb = self.e(format!("VERTEX_POINT('',#{c})"));
+                    let e1 = self.e(format!("EDGE_CURVE('',#{vs},#{vb},#{curve},.T.)"));
+                    let e2 = self.e(format!("EDGE_CURVE('',#{vb},#{ve},#{curve},.T.)"));
+                    self.split_ring.insert(id, e2);
+                    return Some(e1);
+                }
+            }
             true
         } else {
             let (a, b) = (e.start_vertex?, e.end_vertex?);
@@ -1331,6 +1372,12 @@ impl<'m> Writer<'m> {
                     None => f.sense != Sense::Negative,
                 },
             };
+            if let Some(&e2) = self.split_ring.get(&eid) {
+                let (a, b) = if forward { (ec, e2) } else { (e2, ec) };
+                oes.push(self.e(format!("ORIENTED_EDGE('',*,*,#{a},{})", bool_(forward))));
+                oes.push(self.e(format!("ORIENTED_EDGE('',*,*,#{b},{})", bool_(forward))));
+                continue;
+            }
             oes.push(self.e(format!("ORIENTED_EDGE('',*,*,#{ec},{})", bool_(forward))));
         }
         if oes.is_empty() {
@@ -1400,6 +1447,7 @@ impl<'m> Writer<'m> {
         self.c_vert.clear();
         self.c_edge.clear();
         self.ring_vert.clear();
+        self.split_ring.clear();
     }
 
     /// Writes one body occurrence; returns the representation item id.
