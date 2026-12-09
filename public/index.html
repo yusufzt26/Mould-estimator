@@ -780,14 +780,24 @@ function dinScrew(name,b){const hp=hascoPart(name);if(hp)return hp;const m=Strin
     const K={912:1,4762:1,6912:0.7,7984:0.65,933:0.7,931:0.7,4017:0.7,4014:0.7}[m[1]]||0,g=Math.max(...b.dims)-K*d,STD=[3,4,5,6,8,10,12,14,16,18,20,22,25,28,30,35,40,45,50,55,60,65,70,75,80,90,100,110,120,130,140,150,160,180,200,220,240,260,280,300],n=STD.reduce((x,y)=>Math.abs(y-g)<Math.abs(x-g)?y:x);
     const gL=Math.abs(n-g)<=1.5?n:Math.round(g);if(!L||Math.abs(L-gL)>2)L=gL}const gr=m[2]?m[2].replace(/^(\d+)(\d)$/,'$1.$2'):'';
   return {name:t,spec:d?(pin?`Ø${d}`:`M${d}`)+(L?` × ${L}`:'')+(gr?`, ${gr}`:''):''}}
+/* solids that came without a name of their own (one multi-body part): plates that cover most of the largest plate are "Plate 1, 2 …" from the top of the stack down,
+   smaller plates are "Block / insert 1, 2 …" and round parts "Round part 1, 2 …", so each line can be told apart and renamed */
+function nameAnon(gs,bodies){if(!gs.length)return;
+  const all=bodies.filter(b=>b.cat==='pl'),big=all.reduce((m,b)=>{const s=[...b.dims].sort((x,y)=>y-x);return s[0]*s[1]>m.a?{a:s[0]*s[1],b}:m},{a:0,b:null});
+  const ax=big.b?big.b.dims.indexOf(Math.min(...big.b.dims)):2,mid=g=>{const b=bodies[g.bodies[0]];return (b.min[ax]+b.max[ax])/2};
+  const foot=g=>{const k=g.k;return num(k.L)*num(k.W)};
+  const lists={pl:[],blk:[],rd:[]};for(const g of gs)(g.k.cat==='rd'?lists.rd:g.k.cat==='pl'&&foot(g)>=0.6*big.a?lists.pl:lists.blk).push(g);
+  const lab={pl:'Plate',blk:'Block / insert',rd:'Round part'};
+  for(const t in lists){lists[t].sort((x,y)=>mid(y)-mid(x)||foot(y)-foot(x)).forEach((g,i)=>{g.name=`${lab[t]} ${i+1}`;g.bodies.forEach(j=>bodies[j].name=g.name)})}}
 function partsFromBodies(bodies){
   const groups=new Map();
-  bodies.forEach((b,i)=>{const k=classify(b),name=cleanName(b.name);
+  bodies.forEach((b,i)=>{const k=classify(b),name=b.anon?'':cleanName(b.name);
     /* identical only when shape, size and features all match: same outer size, same solid volume (3 significant figures) and the same holes (Ø, depth, direction); names may differ, e.g. separate part files */
     const vk=b.vol>0?Number(b.vol.toPrecision(3)):0,fs=b.feat&&b.feat.h?b.feat.h.map(h=>[Math.round(num(h[0])*10)/10,Math.round(num(h[1])),h[2],Math.round(num(h[3]))].join(':')).sort().join(','):'-';
     const key=[k.cat,k.cat==='bo'?name.toLowerCase():'',k.L,k.W,k.T,k.D,vk,fs].join('|');
     let g=groups.get(key);if(!g){g={k,name,names:new Set(),qty:0,bodies:[]};groups.set(key,g)}g.names.add(name);g.qty++;g.bodies.push(i);b.cat=k.cat});
   for(const g of groups.values()){const ns=[...g.names];if(ns.length>1)g.name=ns.length>2?`${ns[0]} / ${ns[1]} +${ns.length-2}`:ns.join(' / ')}
+  nameAnon([...groups.values()].filter(g=>!g.name),bodies);
   const parts=[];
   for(const g of groups.values()){const k=g.k,id=uid();g.bodies.forEach(i=>bodies[i].pid=id);const ft=packFeat(bodies[g.bodies[0]].feat);
     if(k.cat==='bo'){const sc=dinScrew(g.name,bodies[g.bodies[0]]),nm=sc?sc.name:g.name,hit=sc?(bopHit(S.master,nm,sc.spec)||null):bopHit(S.master,g.name,''),exact=hit&&sc&&nrm(hit.spec)===nrm(sc.spec);
@@ -886,17 +896,21 @@ onmessage=async e=>{try{postMessage({p:0.15});const occt=await ready;postMessage
 const u=new Uint8Array(e.data.buf);const ig=/^(igs|iges)$/i.test(e.data.ext);
 const r=ig?occt.ReadIgesFile(u,null):occt.ReadStepFile(u,{linearUnit:'millimeter',linearDeflectionType:'bounding_box_ratio',linearDeflection:0.004,angularDeflection:0.5});
 if(!r||!r.success)throw new Error('This file could not be read as '+(ig?'IGES':'STEP')+'.');
-postMessage({p:0.8});const names=new Map();
-const walk=(n,nm)=>{const name=n.name||nm;for(const mi of n.meshes||[])if(!names.has(mi))names.set(mi,name);for(const c of n.children||[])walk(c,c.name||name)};
+postMessage({p:0.8});const names=new Map(),node=new Map();
+const walk=(n,nm)=>{const name=n.name||nm;const ms=n.meshes||[];for(const mi of ms)if(!names.has(mi)){names.set(mi,name);if(ms.length>1)node.set(mi,n)}for(const c of n.children||[])walk(c,c.name||name)};
 if(r.root)walk(r.root,r.root.name||'');
-const out=[],tr=[],fcache=new Map();(r.meshes||[]).forEach((m,i)=>{const P=new Float32Array(m.attributes.position.array);const I=m.index?new Uint32Array(m.index.array):null;
-let mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];for(let k=0;k<P.length;k+=3)for(let a=0;a<3;a++){const v=P[k+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v}
+const ms=r.meshes||[],box=ms.map(m=>{const P=m.attributes.position.array;let mn=[1e18,1e18,1e18],mx=[-1e18,-1e18,-1e18];for(let k=0;k<P.length;k+=3)for(let a=0;a<3;a++){const v=P[k+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v}return {mn,mx}});
+/* one part holding three or more solids of different shapes (e.g. a whole mould base saved as one multi-body part): the part's name belongs to the assembly, not to each solid, so those solids are read by shape only */
+const anon=new Set(),byNode=new Map();node.forEach((n,mi)=>{if(ms[mi].name&&ms[mi].name!==names.get(mi))return;if(!byNode.has(n))byNode.set(n,[]);byNode.get(n).push(mi)});
+byNode.forEach(l=>{const ks=new Set(l.map(mi=>{const b=box[mi];return [0,1,2].map(a=>Math.round(b.mx[a]-b.mn[a])).sort((x,y)=>x-y).join('x')}));if(ks.size>2)l.forEach(mi=>anon.add(mi))});
+const out=[],tr=[],fcache=new Map();ms.forEach((m,i)=>{const P=new Float32Array(m.attributes.position.array);const I=m.index?new Uint32Array(m.index.array):null;
+const mn=box[i].mn,mx=box[i].mx;
 let vol=0;if(I){for(let k=0;k<I.length;k+=3){const a=I[k]*3,b=I[k+1]*3,c=I[k+2]*3;
 vol+=(P[a]*(P[b+1]*P[c+2]-P[b+2]*P[c+1])-P[a+1]*(P[b]*P[c+2]-P[b+2]*P[c])+P[a+2]*(P[b]*P[c+1]-P[b+1]*P[c]))/6}}
-const nm=m.name||names.get(i)||'';let feat=null;const fk=nm+'|'+P.length+'|'+(I?I.length:0);
-if(!BOPR.test(nm.replace(/_/g,' '))&&I){if(fcache.has(fk))feat=fcache.get(fk);else{try{feat=analyseBody(P,I,m.brep_faces,1)}catch(x){}fcache.set(fk,feat)}}
-if(i%8===0)postMessage({p:0.8+0.15*i/r.meshes.length});
-out.push({name:m.name||names.get(i)||('Body '+(i+1)),dims:[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]],min:mn,max:mx,vol:Math.abs(vol),pos:P,idx:I,feat});tr.push(P.buffer);if(I)tr.push(I.buffer)});
+const an=anon.has(i),nm=an?'':(m.name||names.get(i)||'');let feat=null;const fk=nm+'|'+P.length+'|'+(I?I.length:0);
+if(!BOPR.test(nm.replace(/_/g,' '))&&I){if(!an&&fcache.has(fk))feat=fcache.get(fk);else{try{feat=analyseBody(P,I,m.brep_faces,1)}catch(x){}if(!an)fcache.set(fk,feat)}}
+if(i%8===0)postMessage({p:0.8+0.15*i/ms.length});
+out.push({name:an?'':(m.name||names.get(i)||('Body '+(i+1))),anon:an||undefined,dims:[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]],min:mn,max:mx,vol:Math.abs(vol),pos:P,idx:I,feat});tr.push(P.buffer);if(I)tr.push(I.buffer)});
 postMessage({bodies:out},tr)}catch(err){postMessage({err:String(err&&err.message||err)})}}`;
 /* Split one big STEP file into several smaller STEP files that each hold the whole assembly tree
    but only some of the solids, so each piece fits in the 3D reader's memory. Returns null when the
