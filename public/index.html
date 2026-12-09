@@ -795,7 +795,7 @@ function setStatus(job,s,msg){job.status=s;job.history=(job.history||[]).concat(
 
 /* ---------- 3D reading (OpenCascade via occt-import-js, files published with this page) ---------- */
 const BOP_RE=/screw|bolt|shcs|\bm\d{1,2}\b|washer|spring|ejector\s*pin|sprue|locat\w*\s*ring|eye\s*bolt|dowel|stop\s*pin|\bnut\b|grub|plug|nipple|o[-\s]?ring|cap\s*screw|parallel\s*pin|puller|latch|interlock|\bdin\s*-?\s*(912|7991|933|931|934|6325|7979|1530|1543|9861|6912|7984|125|913|914|916|985|471|472)\b|\biso\s*-?\s*(4762|10642|4014|4017|8734)\b|\bisk\b|\bcsk\b|allen/i;
-function cleanName(n){return String(n||'Body').replace(/\.(stp|step|igs|iges)$/i,'').replace(/[_\s:-]*\d+$/,'').replace(/_/g,' ').trim()||'Body'}
+function cleanName(n){return String(n||'Body').replace(/\.(stp|step|igs|iges|x_t|x_b|xmt_txt|xmt_bin)$/i,'').replace(/[_\s:-]*\d+$/,'').replace(/_/g,' ').trim()||'Body'}
 function guessMat(name,cat){const n=name.toLowerCase();
   if(cat==='pl')return /cavity|core|insert|slider/.test(n)?'1.2311 (P20)':'1.1730 (C45W)';
   if(/pillar|bush/.test(n))return 'EN353';return 'EN31'}
@@ -999,7 +999,8 @@ const CAD_BIG=30e6,CAD_PIECE=20e6;
 const hasShape=b=>b&&b.pos&&b.pos.length>=9&&b.dims.every(d=>isFinite(d)&&d>=0&&d<1e6);
 async function readCad(file,onProgress){
   const ext=(file.name.split('.').pop()||'').toLowerCase();
-  if(!/^(stp|step|igs|iges)$/.test(ext))throw new Error('Use a STEP (.stp, .step) or IGES (.igs, .iges) file.');
+  if(PARASOLID_RE.test(ext)){onProgress(0.03);const st=await parasolidToStep(file);onProgress(0.1);return readCad(st,onProgress)}
+  if(!/^(stp|step|igs|iges)$/.test(ext))throw new Error('Use a STEP (.stp, .step), IGES (.igs, .iges) or Parasolid (.x_t, .x_b) file.');
   const step=/^(stp|step)$/.test(ext);let bodies=null;
   if(!step||file.size<=CAD_BIG){bodies=await readCadOnce(await file.arrayBuffer(),ext,onProgress);
     if(!step||bodies.filter(hasShape).length>=bodies.length/2)return cleanBodies(bodies)}
@@ -1011,6 +1012,27 @@ function cleanBodies(bodies){const ok=bodies.filter(hasShape),bad=bodies.length-
   if(!ok.length)throw new Error(bodies.length?`The file opened, but none of its ${bodies.length} parts came with a shape that could be read. Export the STEP again (AP214 or AP242, solids), or send the parts as separate files.`:'No solid bodies were found in this file.');
   if(bad)setTimeout(()=>toast(`${bad} of ${bodies.length} bodies had no readable shape and were left out.`),3000);
   return ok}
+/* Parasolid (.x_t text, .x_b binary) has no free reader in OpenCascade. xt2step.wasm (tools/xt2step, built on the
+   free parasolid-kit parser) turns it into a STEP file in the browser, which then goes through the STEP reader above. */
+const PARASOLID_RE=/^(x_t|x_b|xmt_txt|xmt_bin)$/i;
+const XT_WORKER_SRC=base=>`onmessage=async e=>{try{
+const r=await fetch(${JSON.stringify(base+'xt2step.wasm')});if(!r.ok)throw new Error('The Parasolid reader could not load ('+r.status+').');
+const {instance}=await WebAssembly.instantiate(await r.arrayBuffer(),{});const x=instance.exports;
+const u=new Uint8Array(e.data.buf);const p=x.xt_alloc(u.length);new Uint8Array(x.memory.buffer,p,u.length).set(u);
+const ok=x.xt_convert(p,u.length);x.xt_free(p,u.length);
+const out=new Uint8Array(x.memory.buffer,x.xt_out_ptr(),x.xt_out_len()).slice();x.xt_out_clear();
+if(!ok)throw new Error(new TextDecoder().decode(out));
+let pos=0;const head=[];for(let k=0;k<3;k++){const n=out.indexOf(10,pos);head.push(+new TextDecoder().decode(out.subarray(pos,n)));pos=n+1}
+const step=out.slice(pos).buffer;postMessage({step,bodies:head[0],faces:head[1],skipped:head[2]},[step])}catch(err){postMessage({err:err instanceof WebAssembly.RuntimeError?'The Parasolid reader stopped on this file. Save it as STEP from your CAD and load that instead.':String(err&&err.message||err)})}}`;
+async function parasolidToStep(file){
+  const buf=await file.arrayBuffer();const base=new URL('./',document.baseURI||location.href).href;
+  const r=await new Promise((res,rej)=>{let w;try{w=new Worker(URL.createObjectURL(new Blob([XT_WORKER_SRC(base)],{type:'text/javascript'})))}catch(e){return rej(new Error('This viewer cannot start the 3D reader. Open the app from its own link and try again.'))}
+    w.onmessage=e=>{w.terminate();e.data.err?rej(new Error(e.data.err)):res(e.data)};
+    w.onerror=ev=>{w.terminate();rej(new Error('The Parasolid reader could not load here ('+(ev.message||'blocked')+'). Open the app from its own link and try again.'))};
+    w.postMessage({buf},[buf])}).catch(e=>{const m=String(e.message||e);
+      throw new Error(/schema|profile|header|unsupported|node type/i.test(m)?`This Parasolid file could not be read (${m.slice(0,120)}). Save it again as an older Parasolid version, or as STEP.`:m)});
+  if(r.skipped)setTimeout(()=>toast(`${r.skipped} of ${r.faces+r.skipped} faces in the Parasolid file had a shape that could not be rebuilt and were left out.`),3000);
+  return new File([r.step],file.name.replace(/\.[^.]+$/,'')+'.step',{type:'application/step'})}
 function readCadOnce(buf,ext,onProgress){
   return new Promise(async(res,rej)=>{
     const base=new URL('./',document.baseURI||location.href).href;let w;
@@ -1028,7 +1050,7 @@ async function importCad(job,files){files=[].concat(files);const file={name:file
     const bodies=[],failed=[];let xoff=0;
     for(let i=0;i<files.length;i++){const f=files[i];const c0=S.cad[job.id];if(c0)c0.file=files.length>1?`${f.name} (${i+1} of ${files.length})`:f.name;
       let bs;try{bs=await readCad(f,p=>{const c=S.cad[job.id];if(c){c.p=Math.max(c.p,(i+p)/files.length);const el=$('#cadbar');if(el)el.style.width=(c.p*100)+'%'}})}catch(e){if(files.length===1)throw e;failed.push(f.name);continue}
-      if(files.length>1&&bs.length===1)bs[0].name=f.name.replace(/\.(stp|step|igs|iges)$/i,'');
+      if(files.length>1&&bs.length===1)bs[0].name=f.name.replace(/\.(stp|step|igs|iges|x_t|x_b|xmt_txt|xmt_bin)$/i,'');
       if(files.length>1&&bs.length){let mn=1e18,mx=-1e18;bs.forEach(b=>{mn=Math.min(mn,b.min[0]);mx=Math.max(mx,b.max[0])});const dx=xoff-mn;
         bs.forEach(b=>{for(let k=0;k<b.pos.length;k+=3)b.pos[k]+=dx;b.min=[b.min[0]+dx,b.min[1],b.min[2]];b.max=[b.max[0]+dx,b.max[1],b.max[2]]});xoff+=(mx-mn)+40}
       bodies.push(...bs)}
@@ -1321,7 +1343,7 @@ function renderStep1(job){
   if(cad.busy)cadBox=`<div class="viewer"><div class="vmsg"><div style="width:min(320px,90%)"><b>Reading ${esc(cad.file)}…</b><p class="muted">Large assemblies can take a minute.</p><div class="progress"><i id="cadbar" style="width:${cad.p*100}%"></i></div></div></div></div>`;
   else if(cad.bodies)cadBox=`<div class="viewer" id="viewer"><div class="vmsg">Loading 3D view…</div><div class="legend"><span><i class="cat pl"></i>Plates</span><span><i class="cat rd"></i>Round</span><span><i class="cat bo"></i>Bought-out</span>${Object.values(feasMap(job)).some(e=>e.sev==='bad')?'<span><i class="cat nfc"></i>Not feasible</span>':''}</div></div>`;
   else cadBox=`<div class="viewer"><div class="vmsg">${cad.err?`<span><b style="color:var(--bad)">${esc(cad.err)}</b></span>`:job.model?`<span>Sizes were read from <b>${esc(job.model.file)}</b> (${job.model.bodies} bodies) on ${fmtDate(job.model.at)}.<br>Load the file again to see the model here.</span>`:'<span>Load the customer’s STEP or IGES model to see it here.<br>Each body becomes a part line with its size.</span>'}</div></div>`;
-  const drop=ed?`<label class="drop" id="drop"><input type="file" id="cadFile" accept=".stp,.step,.igs,.iges" multiple><b>Load 3D model</b><span class="muted">Drop or choose the mould assembly, or several part files at once. They are read in your browser.</span><span class="fmts"><span>.step .stp</span><span>.iges .igs</span></span><span class="muted" style="font-size:12.5px">Customer BOM in Excel, PDF or JPEG? Drop it here too, or use Import BOM in the part list.</span></label>`:'';
+  const drop=ed?`<label class="drop" id="drop"><input type="file" id="cadFile" accept=".stp,.step,.igs,.iges,.x_t,.x_b,.xmt_txt,.xmt_bin" multiple><b>Load 3D model</b><span class="muted">Drop or choose the mould assembly, or several part files at once. They are read in your browser.</span><span class="fmts"><span>.step .stp</span><span>.iges .igs</span><span>.x_t .x_b</span></span><span class="muted" style="font-size:12.5px">Customer BOM in Excel, PDF or JPEG? Drop it here too, or use Import BOM in the part list.</span></label>`:'';
   const q=S.quick||{L:350,W:350,cav:60,core:60,stroke:60,gp:25};
   const quick=ed?`<details class="panel" ${job.parts&&job.parts.length?'':'open'}><summary class="ph" style="cursor:pointer;border-bottom:0"><h3>No 3D model? Build a standard mould base by size</h3></summary>
     <div class="pb" style="padding-top:0"><div class="form">${[['L','Plate length L'],['W','Plate width W'],['cav','Cavity plate T'],['core','Core plate T'],['stroke','Ejection stroke'],['gp','Guide pillar Ø']].map(([k,l])=>`<div class="field"><label for="qk_${k}">${l} (mm)</label><input id="qk_${k}" data-quick="${k}" inputmode="decimal" value="${esc(q[k])}"></div>`).join('')}</div>
@@ -1612,7 +1634,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qpage]');if(!b)return;QP.page=+b.dataset.qpage;QP.show&&QP.show()});
 document.addEventListener('dragover',e=>{const d=e.target.closest&&e.target.closest('.drop');if(d){e.preventDefault();d.classList.add('over')}});
 document.addEventListener('dragleave',e=>{const d=e.target.closest&&e.target.closest('.drop');if(d)d.classList.remove('over')});
-document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('.drop');if(!d)return;e.preventDefault();const all=[...e.dataTransfer.files];if(!all.length||!curJob())return;const isB=f=>/\.(xlsx|xlsm|xls|csv|pdf|jpe?g|png|webp)$/i.test(f.name),cadF=all.filter(f=>/\.(stp|step|igs|iges)$/i.test(f.name)),bomF=all.filter(isB);
+document.addEventListener('drop',e=>{const d=e.target.closest&&e.target.closest('.drop');if(!d)return;e.preventDefault();const all=[...e.dataTransfer.files];if(!all.length||!curJob())return;const isB=f=>/\.(xlsx|xlsm|xls|csv|pdf|jpe?g|png|webp)$/i.test(f.name),cadF=all.filter(f=>/\.(stp|step|igs|iges|x_t|x_b|xmt_txt|xmt_bin)$/i.test(f.name)),bomF=all.filter(isB);
   if(cadF.length)importCad(curJob(),cadF);else if(bomF.length)importBom(curJob(),bomF[0]);if(cadF.length&&bomF.length)toast('3D files read first. Drop the BOM again afterwards to match it.')});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'){const r=e.target.closest&&e.target.closest('[data-open]');if(r){openJob(r.dataset.open)}}});
 function setTheme(t){if(t)document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme');lsSet('me.theme',t||'');const sl=document.getElementById('themeSel');if(sl)sl.value=t||'';V.sig=null;render()}

@@ -1,0 +1,23 @@
+[package]
+name = "xt2step"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Convert Parasolid X_T / X_B files to STEP for the mould estimator's 3D reader"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "xt2step"
+path = "src/main.rs"
+
+[dependencies]
+parasolid-core = { git = "https://github.com/monozukuri-ai/parasolid-kit", rev = "bf8a039dd8391b0fec57163d2ecbcad24f51ac86" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
